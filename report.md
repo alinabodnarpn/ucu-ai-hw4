@@ -1,40 +1,49 @@
+
 ---
-title: Homework 1 -- Your Title Here
-author: John Doe
+title: Homework 4 — Ukrainian School Math with Small LLMs
+author: Alina Bodnar
 course: Artificial Intelligence · UCU
-date: 2026-10-12
+date: 2026-12-09
 ---
 
-## Introduction
+## 1. Introduction and EDA
 
-Write your report here using regular **Markdown**. This text is an example — replace it.
+В цій роботі треба було покращити здатність малих LLMs розв'язувати математичні задачі українською мовою. Датасет містив 1526 навчальних та 3561 тестову задачу з 29 математичних навичок. Під час eda я дослідила розподіл skills та форматів відповідей. Дані розділила 80/20. Усі експерименти оцінювала на однакових 306 задачах за метрикою Exact Match Accuracy.
 
-## Method
+## 2. Prompting Experiments
 
-Inline math works with single dollars: $f(x) = \sigma(Wx + b)$. Display math uses double dollars:
+Я порівняла Gemma та MamayLM, використовуючи Zero-shot, CoT та Few-shot.
 
-$$
-\mathcal{L}(\theta) = -\frac{1}{N}\sum_{i=1}^{N} y_i \log \hat{y}_i
-$$
+| Strategy | Gemma | MamayLM |
+|---|---:|---:|
+| Zero-shot | 63.40% | 67.65% |
+| CoT | 53.59% | 73.20% |
+| Few-shot | 63.40% | 71.57% |
 
-Code blocks are highlighted:
+MamayLM показала кращі результати. CoT сильно погіршив точність Gemma. Це було переважно через те, що модель часто генерувала занадто довгі пояснення і не встигала сформувати фінальну відповідь за ліміт 256 токенів. У результаті 110 із 306 відповідей не вдалося розпарсити. Тому для наступних експериментів я вибрала MamayLM.
 
-```python
-def accuracy(y_true, y_pred):
-    return (y_true == y_pred).mean()
-```
+Коротші розв'язання (Concise CoT) покращили точність MamayLM до 76.47%. Tool Use, де модель генерувала математичний вираз для обчислення через Python, дав гірші результати: 64.05%, із прикладами — 61.11%, із fallback на Concise CoT — 70.59%. Основною проблемою була генерація неправильних виразів.
 
-## Results
+Найскладнішими для MamayLM CoT були подільність (0%), додавання десяткових дробів (27.27%), НСД (30%), ділення та округлення (41.67%).
 
-| Model    | Accuracy | F1   |
-|----------|----------|------|
-| Baseline | 0.71     | 0.68 |
-| Ours     | 0.84     | 0.82 |
+## 3. Fine-tuning and Additional Experiments
 
-Images go into the `images/` folder:
+За допомогою Qwen3-4B я згенерувала розв'язання навчальних задач та перевірила їхні фінальні відповіді. Отримала 1181 приклад із 1220. Qwen використовувалася лише для підготовки training data.
 
-<!-- ![Training loss](images/loss.png) -->
+**QLoRA V1.** Донавчила MamayLM на цих прикладах (4-bit NF4, rank=16, alpha=32, lr=1e-4, 2 epochs). Точність зросла до 95.10%.
 
-## Conclusion
+**QLoRA V2.** Згенерувала 710 синтетичних задач для слабких skills та навчила новий адаптер на 1891 прикладі. Точність зросла до 96.41%, хоча на результат могла вплинути й більша кількість training steps.
 
-> Summarize your findings here.
+**Ensemble.** Використовувала V2 для вибору між різними валідними відповідями V1 та V2. Точність залишилася 96.41%.
+
+**Selective Self-Consistency.** Для різних або невалідних передбачень генерувала п'ять додаткових розв'язань V2 та використовувала majority voting із fallback на V2. Точність зросла до 97.06%.
+
+## 4. Final Model and Run Instructions
+
+Public scores: QLoRA V2 — **0.94101**, Ensemble — 0.93258, Selective Self-Consistency — 0.93913.
+
+Для фінального оцінювання обрала V2 та Selective Self-Consistency. Найбільше покращення дало fine-tuning, а комбінування моделей не покращило результат на публічному лідерборді.
+
+Опубліковані адаптери на Hugging Face: [QLoRA V1](https://huggingface.co/alinabodnar/mamaylm-4b-ukrainian-math-qlora) та [QLoRA V2](https://huggingface.co/alinabodnar/mamaylm-4b-ukrainian-math-qlora-synthetic).
+
+Усі експерименти проводилися в каглі з використанням NVIDIA Tesla T4. Короткий опис ноутбуків та інструкції для відтворення результатів є в [notebooks/README.md](notebooks/README.md).
